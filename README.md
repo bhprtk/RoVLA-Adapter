@@ -1,3 +1,72 @@
+# RoVLA-Adapter: Robustness Fine-Tuning for VLA-Adapter
+
+**RoVLA-Adapter** studies how robust [VLA-Adapter](https://github.com/OpenHelix-Team/VLA-Adapter) (a tiny 0.5B vision-language-action model) is under visual perturbations, and whether **targeted image augmentation** during fine-tuning can make it more robust.
+
+*Class project, CMPE 252 (Artificial Intelligence and Data Engineering), San José State University.*
+
+## What was done
+
+1. **Reproduce** the released VLA-Adapter LIBERO-Goal checkpoint on clean LIBERO-Goal (10 tasks × 50 trials).
+2. **Stress-test** the same model on the 1,347 *visual* LIBERO-Goal tasks of [LIBERO-Plus](https://github.com/sylvestf/LIBERO-plus) (camera, light, background, sensor noise; 1 trial each).
+3. **Fine-tune** from the released checkpoint for 10K steps on the original LIBERO-Goal demos with a new augmentation (`prismatic/vla/datasets/rlds/rovla_aug.py`). No LIBERO-Plus data is used for training.
+4. **Re-test** the fine-tuned model on LIBERO and LIBERO-Plus.
+
+## Results
+
+**LIBERO-Goal (clean, 500 episodes):** 95.8% → **94.8%** (no meaningful change; paper reports 97.2%)
+
+**LIBERO-Plus visual (same 1,347 tasks):**
+
+| Category | Tasks | VLA-Adapter | RoVLA-Adapter | Change |
+|---|---|---|---|---|
+| Sensor Noise | 379 | 32.5% | **62.3%** | **+29.8** |
+| Camera Viewpoints | 408 | 12.0% | 13.5% | +1.5 |
+| Light Conditions | 279 | 65.6% | 62.7% | −2.9 |
+| Background Textures | 281 | 73.0% | 69.0% | −3.9 |
+| **Overall** | **1,347** | **41.6%** | **49.0%** | **+7.4** |
+
+Sensor-noise gains hold at the hardest levels (L4: 14.3% → 57.1%, L5: 5.1% → 32.2%), beyond the augmentation strengths used in training.
+
+**Takeaway:** cheap, targeted 2D augmentation nearly doubles robustness to image corruptions (blur, fog, noise) without hurting clean performance, but does not fix changes in the 3D scene (camera viewpoint, lighting, textures), which likely need 3D-aware or re-rendered training data.
+
+## The augmentation (`rovla_aug.py`)
+
+Applied to each training image **before the vision encoders**, only when `ROVLA_AUG=1`:
+
+- **Stronger default augmentation:** random crop 75–95%, brightness ±0.3, contrast 0.4–1.4, saturation 0.6–1.4, hue ±0.1
+- **Camera (50%):** rotation ±5°, shift ±5%
+- **Light (50%):** gamma 0.7–1.4, per-channel tint ±15%
+- **Sensor noise (50%):** one of Gaussian blur, motion blur, fog, pixel noise
+
+Ranges follow ImageNet-C severities 1–3 (Hendrycks & Dietterich, 2019) and DrQ random shifts (Kostrikov et al., 2021); the rest are mild design choices. No horizontal flips (actions are not flipped).
+
+## Training setup
+
+- Start: released `VLA-Adapter/LIBERO-Goal` checkpoint (original, not Pro)
+- 10,000 steps, batch size 4, LoRA rank 64, **learning rate 2e-5** with 100-step warm-up, single RTX 4090 (~1.5 h)
+- Note: restarting at 2e-4 without warm-up broke the policy (0% success after 20 steps); 2e-5 matches the authors' final post-decay rate.
+
+Exact commands for every step are in [`rovla/COMMANDS.md`](rovla/COMMANDS.md). Scripts, task lists and per-task results are in [`rovla/`](rovla/).
+
+## Code changes vs. VLA-Adapter
+
+- `prismatic/vla/datasets/rlds/rovla_aug.py`: new augmentation
+- `prismatic/vla/datasets/rlds/obs_transforms.py`, `prismatic/vla/datasets/datasets.py`: hook the augmentation in (off unless `ROVLA_AUG=1`)
+- `vla-scripts/finetune.py`: start fine-tuning from a finished checkpoint (`ROVLA_INIT`)
+- `experiments/robot/libero/run_libero_eval.py`: `--task_ids_file` and `--results_csv` for LIBERO-Plus subsets
+
+## Future work
+
+- Third-person image dropout so the policy relies on the wrist camera under viewpoint changes
+- Background replacement with random (non-LIBERO-Plus) textures
+- Re-rendering demos in simulation with randomized lighting, textures and camera poses
+- 3D inputs (depth / point clouds)
+
+## Credits
+
+Built on [VLA-Adapter](https://github.com/OpenHelix-Team/VLA-Adapter) (MIT License); evaluated with [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) and [LIBERO-Plus](https://github.com/sylvestf/LIBERO-plus). The original VLA-Adapter README follows below.
+
+---
 <div align="center">
   <img src="figure/LOGO2.png" width="70%" style="vertical-align:-7px;" />
 
