@@ -108,6 +108,8 @@ class GenerateConfig:
     task_suite_name: str = TaskSuite.LIBERO_SPATIAL  # Task suite
     num_steps_wait: int = 10                         # Number of steps to wait for objects to stabilize in sim
     num_trials_per_task: int = 50                    # Number of rollouts per task
+    task_ids_file: str = ""                          # [RoVLA] optional file of task indices to run
+    results_csv: str = ""                            # [RoVLA] optional per-episode results CSV
     initial_states_path: str = "DEFAULT"             # "DEFAULT", or path to initial states JSON file
     env_img_res: int = 256                           # Resolution for environment images (not policy input resolution)
 
@@ -507,7 +509,11 @@ def eval_libero(cfg: GenerateConfig) -> float:
 
     # Start evaluation
     total_episodes, total_successes = 0, 0
-    for task_id in tqdm.tqdm(range(num_tasks)):
+    task_ids = list(range(num_tasks))
+    if cfg.task_ids_file:
+        task_ids = [int(l) for l in open(cfg.task_ids_file).read().split()]
+    for task_id in tqdm.tqdm(task_ids):
+        prev_eps, prev_succ = total_episodes, total_successes
         total_episodes, total_successes = run_task(
             cfg,
             task_suite,
@@ -523,6 +529,9 @@ def eval_libero(cfg: GenerateConfig) -> float:
             log_file,
             cfg.save_version
         )
+        if cfg.results_csv:
+            with open(cfg.results_csv, "a") as f:
+                f.write(f"{task_id},{total_episodes - prev_eps},{total_successes - prev_succ}\n")
 
     # Calculate final success rate
     final_success_rate = float(total_successes) / float(total_episodes) if total_episodes > 0 else 0

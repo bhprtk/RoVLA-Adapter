@@ -12,6 +12,12 @@ import dlimp as dl
 import tensorflow as tf
 from absl import logging
 
+import os  # [RoVLA]
+if os.environ.get("ROVLA_AUG") == "1":
+    from prismatic.vla.datasets.rlds.rovla_aug import rovla_augment as _rovla
+else:
+    _rovla = lambda x: x
+
 
 # ruff: noqa: B023
 def augment(obs: Dict, seed: tf.Tensor, augment_kwargs: Union[Dict, Dict[str, Dict]]) -> Dict:
@@ -31,11 +37,11 @@ def augment(obs: Dict, seed: tf.Tensor, augment_kwargs: Union[Dict, Dict[str, Di
         logging.debug(f"Augmenting image_{name} with kwargs {kwargs}")
         obs[f"image_{name}"] = tf.cond(
             obs["pad_mask_dict"][f"image_{name}"],
-            lambda: dl.transforms.augment_image(
+            lambda: _rovla(dl.transforms.augment_image(
                 obs[f"image_{name}"],
                 **kwargs,
                 seed=seed + i,  # augment each image differently
-            ),
+            )),
             lambda: obs[f"image_{name}"],  # skip padding images
         )
 

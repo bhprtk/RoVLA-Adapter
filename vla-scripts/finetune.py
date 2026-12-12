@@ -774,7 +774,15 @@ def finetune(cfg: FinetuneConfig) -> None:
     AutoProcessor.register(OpenVLAConfig, PrismaticProcessor)
     processor = AutoProcessor.from_pretrained(cfg.config_file_path, trust_remote_code=True)
 
-    if cfg.use_minivlm:
+    if cfg.use_minivlm and os.environ.get("ROVLA_INIT"):  # [RoVLA]
+        from safetensors.torch import load_file
+        config = AutoConfig.from_pretrained("pretrained_models/configs/config.json")
+        vla = AutoModelForVision2Seq.from_config(config, torch_dtype=torch.bfloat16).to(device_id)
+        RAW_STATE_DICT = load_file(os.path.join(os.environ["ROVLA_INIT"], "model.safetensors"))
+        missing_keys, unexpected_keys = vla.load_state_dict(RAW_STATE_DICT, strict=False)
+        print(f"[RoVLA] init from {os.environ['ROVLA_INIT']} | missing keys: {len(missing_keys)} | unexpected keys: {len(unexpected_keys)}")
+        if missing_keys: print('[RoVLA] missing:', missing_keys[:10])
+    elif cfg.use_minivlm:
         hf_token = ''
         if 'prism-qwen25-extra-dinosiglip-224px-0_5b' in cfg.vlm_path:
             

@@ -217,6 +217,11 @@ class RLDSDataset(IterableDataset):
                 ],
             )}),
         # fmt: on
+        import os  # [RoVLA]
+        if image_aug and os.environ.get("ROVLA_AUG") == "1":
+            from prismatic.vla.datasets.rlds.rovla_aug import ROVLA_DLIMP_KWARGS
+            rlds_config["frame_transform_kwargs"]["image_augment_kwargs"] = dict(ROVLA_DLIMP_KWARGS)
+            print("[RoVLA] targeted augmentation ON")
 
         # Initialize RLDS Dataset
         self.dataset, self.dataset_length, self.dataset_statistics = self.make_dataset(rlds_config)
